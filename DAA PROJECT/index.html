@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku Solver</title>
+<style>
+:root {
+  --pink: #ff4d9b;
+  --hotpink: #ff66c4;
+  --dark: #000000;
+  --white: #ffffff;
+  --cell-size: 60px;
+  --radius: 10px;
+}
+
+body {
+  margin: 0;
+  font-family: "Poppins", sans-serif;
+  background: #000; /* Pitch black */
+  color: #fff;
+  overflow-x: hidden;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  position: relative;
+}
+
+/* Twinkling math symbols background */
+.math-bg {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  z-index: 0;
+  pointer-events: none;
+}
+.math-bg span {
+  position: absolute;
+  color: rgba(255, 102, 196, 0.2);
+  font-size: calc(20px + 1.5vw);
+  animation: twinkle 4s infinite ease-in-out alternate;
+}
+@keyframes twinkle {
+  0% { opacity: 0.1; text-shadow: 0 0 5px var(--pink); }
+  100% { opacity: 0.9; text-shadow: 0 0 15px var(--hotpink), 0 0 25px var(--pink); }
+}
+
+h1 {
+  margin-top: 25px;
+  font-size: 2.6rem;
+  color: var(--hotpink);
+  text-shadow: 0 0 15px var(--pink), 0 0 35px var(--hotpink);
+  text-align: center;
+  letter-spacing: 2px;
+  z-index: 1;
+}
+
+.controls {
+  margin: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  z-index: 1;
+}
+
+button, select {
+  background: linear-gradient(90deg, var(--pink), var(--hotpink));
+  border: none;
+  border-radius: var(--radius);
+  color: #fff;
+  padding: 10px 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease-in-out;
+  box-shadow: 0 0 10px var(--hotpink);
+}
+button:hover, select:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 20px var(--pink);
+}
+
+.board-wrapper {
+  position: relative;
+  padding: 25px;
+  background: #000;
+  border-radius: 25px;
+  border: 3px solid var(--white);
+  box-shadow: 0 0 25px var(--white), inset 0 0 15px var(--pink);
+  z-index: 1;
+  display: inline-block;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(9, var(--cell-size));
+  grid-template-rows: repeat(9, var(--cell-size));
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 10px;
+  border-radius: 16px;
+}
+
+.cell {
+  width: var(--cell-size);
+  height: var(--cell-size);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  font-weight: bold;
+  font-size: 20px;
+  transition: background 0.3s, transform 0.3s;
+}
+.cell input {
+  width: 100%;
+  height: 100%;
+  border: none;
+  text-align: center;
+  font-size: 20px;
+  font-weight: bold;
+  color: #fff;
+  background: transparent;
+  outline: none;
+}
+.cell:hover {
+  transform: scale(1.1);
+}
+.cell.given { background: rgba(255, 77, 155, 0.35); }
+.cell.solved { background: rgba(255, 102, 196, 0.5); }
+
+.status {
+  margin-top: 15px;
+  font-weight: 600;
+  color: var(--hotpink);
+  text-shadow: 0 0 12px var(--pink);
+  z-index: 1;
+}
+
+@media (max-width: 600px) {
+  :root { --cell-size: 38px; }
+  h1 { font-size: 1.8rem; }
+}
+</style>
+</head>
+<body>
+
+<!-- Twinkling math background -->
+<div class="math-bg">
+  <span style="left:5%;top:10%;animation-delay:1s;">π</span>
+  <span style="left:15%;top:70%;animation-delay:2s;">∞</span>
+  <span style="left:25%;top:40%;animation-delay:3s;">Σ</span>
+  <span style="left:45%;top:80%;animation-delay:1.5s;">√</span>
+  <span style="left:55%;top:25%;animation-delay:2.5s;">∫</span>
+  <span style="left:75%;top:60%;animation-delay:4s;">Δ</span>
+  <span style="left:85%;top:15%;animation-delay:3.5s;">Ω</span>
+  <span style="left:30%;top:85%;animation-delay:4.5s;">λ</span>
+</div>
+
+<h1>Sudoku Solver</h1>
+
+<div class="controls">
+  <select id="presetSelect"></select>
+  <button id="loadBtn">Load</button>
+  <button id="clearBtn">Clear</button>
+  <button class="accent" id="solveBtn">Solve</button>
+</div>
+
+<div class="board-wrapper">
+  <div id="board" class="board"></div>
+</div>
+
+<div class="status" id="status">Ready 💗</div>
+
+<script>
+const puzzles = [
+  '800134902041096080005070010008605000406310009023040860500709000010080040000401006',
+  '165293004000001632023060090009175000500900018002030049098000006000000950000429381',
+  '000003610000015007000008090086000700030800100500120309005060904060900530403701008',
+  '001408006093520741000010520602080300007060000005039060064052109020000654500607083',
+  '005346170000000050000800009502930741070000003000700020090050632207600400600420007'
+];
+
+const presetSelect = document.getElementById('presetSelect');
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+
+for (let i = 0; i < puzzles.length; i++) {
+  const opt = document.createElement('option');
+  opt.value = i;
+  opt.textContent = `Puzzle ${i}`;
+  presetSelect.appendChild(opt);
+}
+
+let board = Array.from({length:9},()=>Array(9).fill(0));
+let given = Array.from({length:9},()=>Array(9).fill(false));
+
+function createBoard(){
+  boardEl.innerHTML = '';
+  for (let r=0;r<9;r++){
+    for (let c=0;c<9;c++){
+      const div=document.createElement('div');
+      div.classList.add('cell');
+      const input=document.createElement('input');
+      input.maxLength=1;
+      input.dataset.r=r;
+      input.dataset.c=c;
+      input.addEventListener('input', e=>{
+        const val = e.target.value.replace(/[^1-9]/,'');
+        e.target.value = val;
+        board[r][c] = val?+val:0;
+      });
+      div.appendChild(input);
+      boardEl.appendChild(div);
+    }
+  }
+}
+createBoard();
+
+function loadPuzzle(str){
+  for(let r=0;r<9;r++){
+    for(let c=0;c<9;c++){
+      const val=+str[r*9+c];
+      board[r][c]=val;
+      given[r][c]=val!==0;
+    }
+  }
+  render();
+  status('Loaded puzzle');
+}
+
+function render(){
+  const inputs=boardEl.querySelectorAll('input');
+  inputs.forEach(inp=>{
+    const r=+inp.dataset.r,c=+inp.dataset.c;
+    inp.value=board[r][c]===0?'':board[r][c];
+    inp.disabled=given[r][c];
+    inp.parentElement.classList.toggle('given',given[r][c]);
+  });
+}
+
+document.getElementById('loadBtn').onclick=()=>{
+  const idx=+presetSelect.value;
+  loadPuzzle(puzzles[idx]);
+};
+document.getElementById('clearBtn').onclick=()=>{
+  board=Array.from({length:9},()=>Array(9).fill(0));
+  given=Array.from({length:9},()=>Array(9).fill(false));
+  render();
+  status('Cleared board');
+};
+document.getElementById('solveBtn').onclick=()=>solveSudoku(board);
+
+function findEmpty(b){
+  for(let r=0;r<9;r++)for(let c=0;c<9;c++)if(b[r][c]===0)return [r,c];
+  return null;
+}
+function valid(b,num,r,c){
+  if(b[r].includes(num))return false;
+  for(let i=0;i<9;i++)if(b[i][c]===num)return false;
+  const br=Math.floor(r/3)*3,bc=Math.floor(c/3)*3;
+  for(let i=br;i<br+3;i++)for(let j=bc;j<bc+3;j++)if(b[i][j]===num)return false;
+  return true;
+}
+async function solveSudoku(b){
+  const empty=findEmpty(b);
+  if(!empty){ status('✅ Solved!'); render(); return true; }
+  const [r,c]=empty;
+  for(let num=1;num<=9;num++){
+    if(valid(b,num,r,c)){
+      b[r][c]=num;
+      render();
+      await sleep(35);
+      if(await solveSudoku(b))return true;
+      b[r][c]=0;
+      render();
+      await sleep(35);
+    }
+  }
+  return false;
+}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function status(msg){statusEl.textContent=msg;}
+loadPuzzle(puzzles[0]);
+</script>
+</body>
+</html>
+
+
+
+
+
